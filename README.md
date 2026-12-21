@@ -1,0 +1,60 @@
+# CampusDoc AI
+
+Format checker for Vietnamese student documents — course reports and
+formal petitions (đơn/kiến nghị). It checks structure against a
+template, points at the exact line of each problem, and gives a
+readiness score, so a student can fix formatting before the deadline
+instead of losing marks for missing sections, broken numbering or
+citations that do not match the reference list.
+
+Built for **Cosmo Hacks 2026** (College/University division, Vietnam).
+Build started 2026-12-22, inside the event build window
+(2026-12-19 – 2027-01-18).
+
+## Why rule-based at the core
+
+The checker is deliberately rule-based: every finding has a stable
+code (R01–R07 for reports, D01–D03 for petitions), a severity, the
+line it points at and a one-sentence fix. That keeps it explainable,
+deterministic and fully offline — no account, no document ever leaves
+the student's machine. An optional AI summary layer is planned as a
+clearly-labelled add-on; the core never grades academic content and
+never claims to detect plagiarism.
+
+## What works now
+
+- Parser: paragraphs, numbered/chapter/keyword headings, sections
+  (diacritic-insensitive matching, so "Ket luan" still matches).
+- Report rules: title, required sections (mở đầu, nội dung, kết luận,
+  tài liệu tham khảo), numbering continuity and level jumps, section
+  and paragraph length, citation ↔ reference matching, total length,
+  sentence/typing polish.
+- Petition rules: national header, petition title, kính gửi, sender,
+  request body, commitment, date wording, signature block.
+- Readiness score: 100 − 15·errors − 5·warnings (format only).
+
+## Run the tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Python 3.12 standard library only — nothing to install.
+
+## Roadmap
+
+- Web UI (stdlib `http.server`, single page, offline)
+- Clean export (renumbered Markdown / printable HTML)
+- Deadline tracker stored locally as JSON
+- Optional AI English-summary layer, clearly labelled AI-generated
+
+## AI disclosure
+
+This project was built with an AI coding assistant (Muse) during the
+event build window, under the direction of the entrant. The product
+itself contains no AI model or API in its core; any future AI summary
+feature will be labelled in the UI and in the submission.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
