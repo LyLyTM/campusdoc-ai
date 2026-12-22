@@ -32,6 +32,11 @@ never claims to detect plagiarism.
 - Petition rules: national header, petition title, kính gửi, sender,
   request body, commitment, date wording, signature block.
 - Readiness score: 100 − 15·errors − 5·warnings (format only).
+- Web UI (`python3 app.py`, http://127.0.0.1:8765): paste text or open a
+  .txt/.md file, pick report/petition, see score + findings by line.
+  Analysis happens in memory; nothing is stored or sent anywhere.
+- CLI (`python3 -m campusdoc check FILE [--template petition] [--json]`,
+  exit 2 when error-level findings exist, so it can gate a script).
 
 ## Run the tests
 
@@ -43,7 +48,6 @@ Python 3.12 standard library only — nothing to install.
 
 ## Roadmap
 
-- Web UI (stdlib `http.server`, single page, offline)
 - Clean export (renumbered Markdown / printable HTML)
 - Deadline tracker stored locally as JSON
 - Optional AI English-summary layer, clearly labelled AI-generated

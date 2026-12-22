@@ -1,0 +1,199 @@
+"""CampusDoc AI web UI — Python standard library only, fully offline.
+
+Run:  python3 app.py            (http://127.0.0.1:8765)
+      PORT=9000 python3 app.py
+
+Documents are analysed in memory and never stored or sent anywhere.
+"""
+from __future__ import annotations
+
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from campusdoc.rules import ReportConfig, analyze
+
+MAX_BODY = 512 * 1024  # 512 KB of text is far beyond a student report
+
+PAGE = """<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusDoc AI — kiểm tra thể thức văn bản sinh viên</title>
+<style>
+:root{color-scheme:light dark;--err:#c0392b;--warn:#b7791f;--info:#2563eb;--ok:#15803d}
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0 auto;max-width:960px;padding:20px;line-height:1.5}
+h1{font-size:1.5rem;margin:.2em 0}.sub{opacity:.75;margin-top:0}
+textarea{width:100%;min-height:300px;padding:12px;border-radius:10px;border:1px solid #8886;font:inherit}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+button,select{font:inherit;padding:9px 16px;border-radius:999px;border:1px solid #8886;cursor:pointer;background:transparent;color:inherit}
+button.primary{background:#15803d;color:#fff;border-color:#15803d;font-weight:600}
+.score{font-size:2.4rem;font-weight:800}
+.finding{border-left:4px solid var(--info);padding:8px 12px;margin:8px 0;border-radius:0 8px 8px 0;background:#8881}
+.finding.error{border-color:var(--err)}.finding.warn{border-color:var(--warn)}
+.code{font-weight:700}.excerpt{opacity:.75;font-style:italic}
+footer{margin-top:32px;opacity:.7;font-size:.9em}
+</style>
+</head>
+<body>
+<h1>🪷 CampusDoc AI</h1>
+<p class="sub">Kiểm tra thể thức báo cáo &amp; đơn sinh viên — chạy hoàn toàn trên máy của bạn,
+văn bản không rời khỏi thiết bị. Điểm sẵn sàng chỉ đo thể thức, không chấm nội dung học thuật.</p>
+<div class="row">
+<label>Loại văn bản
+<select id="template">
+<option value="report">Báo cáo / tiểu luận</option>
+<option value="petition">Đơn / kiến nghị</option>
+</select></label>
+<button type="button" id="sample">Nạp văn bản mẫu</button>
+<label>hoặc mở file .txt/.md <input type="file" id="file" accept=".txt,.md,text/plain"></label>
+</div>
+<textarea id="text" placeholder="Dán nội dung văn bản vào đây…"></textarea>
+<div class="row"><button class="primary" id="check" type="button">Kiểm tra thể thức</button>
+<span id="meta"></span></div>
+<div id="result" aria-live="polite"></div>
+<footer>CampusDoc AI — Cosmo Hacks 2026, College/University division (Vietnam).
+Lõi kiểm tra theo luật, giải thích được từng phát hiện; không phát hiện đạo văn,
+không chấm điểm nội dung.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const SAMPLE_REPORT=`Ứng dụng cảm biến trong canh tác lúa thông minh
+
+1. Mở đầu
+
+Báo cáo này trình bày việc ứng dụng cảm biến độ ẩm đất trong canh tác lúa tại Đồng bằng sông Cửu Long, dựa trên tài liệu [1] và khảo sát thực địa [2] của nhóm sinh viên trong học kỳ vừa qua tại địa phương.
+
+2. Nội dung chính
+
+Hệ thống gồm cảm biến độ ẩm, bộ thu thập dữ liệu và bảng điều khiển cho nông hộ theo dõi mực nước ruộng theo thời gian thực, giúp giảm lượng nước tưới và chi phí vận hành trong mùa khô.
+
+3. Kết luận
+
+Kết quả bước đầu cho thấy cảm biến giúp nông hộ chủ động lịch tưới, giảm rủi ro khô hạn cục bộ và có thể mở rộng sang các mô hình lúa chất lượng cao trong khu vực.
+
+Tài liệu tham khảo
+
+[1] Nguyễn Văn A (2024). Cảm biến nông nghiệp. NXB Nông nghiệp.
+[2] Trần Thị B (2025). Canh tác lúa thông minh. Tạp chí Khoa học.`;
+const SAMPLE_PETITION=`CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập – Tự do – Hạnh phúc
+
+ĐƠN XIN NGHỈ HỌC
+
+Kính gửi: Ban chủ nhiệm Khoa Công nghệ và Kỹ thuật
+
+Họ và tên: Nguyễn Văn A. Lớp: CNTT24B.
+
+Nay em viết đơn này kính đề nghị được nghỉ học ba ngày vì lý do sức khỏe.
+
+Em xin cam kết sẽ học bù đầy đủ các buổi đã nghỉ.
+
+Đồng Tháp, ngày 22 tháng 12 năm 2026
+Người làm đơn
+(Ký tên)
+Nguyễn Văn A`;
+$("sample").onclick=()=>{$("text").value=$("template").value==="petition"?SAMPLE_PETITION:SAMPLE_REPORT;};
+$("file").onchange=async e=>{const f=e.target.files[0];if(f)$("text").value=await f.text();};
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=text;return n;}
+$("check").onclick=async()=>{
+  const box=$("result");box.replaceChildren(el("p","","Đang kiểm tra…"));
+  try{
+    const r=await fetch("/api/check",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({text:$("text").value,template:$("template").value})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error||r.status);
+    box.replaceChildren();
+    const head=el("p","");const s=el("span","score",d.score+"/100");
+    s.style.color=d.score>=85?"var(--ok)":d.score>=60?"var(--warn)":"var(--err)";
+    head.append(s,document.createTextNode("  điểm sẵn sàng thể thức · "+d.total_words+" từ"));
+    box.append(head);
+    if(!d.findings.length)box.append(el("p","","✅ Không phát hiện lỗi thể thức nào."));
+    for(const f of d.findings){
+      const div=el("div","finding "+f.level);
+      div.append(el("span","code",f.code+" · dòng "+f.line+" · "));
+      div.append(document.createTextNode(f.suggestion));
+      if(f.excerpt)div.append(el("div","excerpt","“"+f.excerpt+"”"));
+      box.append(div);
+    }
+  }catch(err){box.replaceChildren(el("p","","Lỗi: "+err.message));}
+};
+</script>
+</body>
+</html>
+"""
+
+
+def handle_check(payload: bytes) -> tuple[int, dict]:
+    """Pure request handler so tests do not need a live socket."""
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return 400, {"error": "JSON không hợp lệ."}
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        return 400, {"error": "Thiếu trường text (chuỗi)."}
+    template = data.get("template", "report")
+    if template not in ("report", "petition"):
+        return 400, {"error": "template phải là 'report' hoặc 'petition'."}
+    cfg = ReportConfig()
+    for key in ("min_words", "max_words"):
+        value = data.get(key)
+        if isinstance(value, int) and 0 < value <= 100_000:
+            setattr(cfg, key, value)
+    return 200, analyze(data["text"], template=template, cfg=cfg)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "CampusDoc/0.2"
+
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'unsafe-inline'; "
+            "script-src 'unsafe-inline'; img-src 'none'; base-uri 'none'",
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:  # noqa: N802 (http.server API)
+        if self.path in ("/", "/index.html"):
+            self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+        elif self.path == "/healthz":
+            self._send(200, b'{"ok": true}', "application/json")
+        else:
+            self._send(404, b'{"error": "not found"}', "application/json")
+
+    def do_POST(self) -> None:  # noqa: N802
+        if self.path != "/api/check":
+            self._send(404, b'{"error": "not found"}', "application/json")
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_BODY:
+            self._send(413, json.dumps(
+                {"error": "Văn bản quá dài (tối đa 512 KB)."},
+                ensure_ascii=False).encode("utf-8"), "application/json")
+            return
+        status, result = handle_check(self.rfile.read(length))
+        self._send(status, json.dumps(result, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8")
+
+    def log_message(self, *args) -> None:  # keep the console quiet
+        pass
+
+
+def main() -> None:
+    port = int(os.environ.get("PORT", "8765"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"CampusDoc AI: http://127.0.0.1:{port}  (Ctrl+C để dừng)")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
