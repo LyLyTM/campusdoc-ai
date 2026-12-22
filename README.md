@@ -35,7 +35,10 @@ never claims to detect plagiarism.
 - Web UI (`python3 app.py`, http://127.0.0.1:8765): paste text or open a
   .txt/.md file, pick report/petition, see score + findings by line.
   Analysis happens in memory; nothing is stored or sent anywhere.
-- CLI (`python3 -m campusdoc check FILE [--template petition] [--json]`,
+- CLI (`python3 -m campusdoc check FILE [--template petition] [--json]`
+  where FILE may be .txt/.md or a real .docx — paragraphs, heading
+  styles and tables are extracted with the standard library only,
+  with a zip-bomb size guard; `export` accepts .docx too,
   exit 2 when error-level findings exist, so it can gate a script).
 - Clean export: renumbered Markdown (1 → 3 → 3.5 comes out 1 → 2 → 2.1,
   wording preserved verbatim) and printable A4 HTML, from the web UI

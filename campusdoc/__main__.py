@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from . import deadlines
+from .docx import read_docx
 from .export import to_html, to_markdown
 from .rules import ReportConfig, analyze
 
@@ -56,14 +57,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="campusdoc")
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="check a document's format")
-    check.add_argument("file", help="UTF-8 text/Markdown file, or - for stdin")
+    check.add_argument("file", help="UTF-8 text/Markdown/.docx file, or - for stdin")
     check.add_argument("--template", choices=("report", "petition"),
                        default="report")
     check.add_argument("--min-words", type=int, default=800)
     check.add_argument("--max-words", type=int, default=5000)
     check.add_argument("--json", action="store_true", help="emit JSON")
     export = sub.add_parser("export", help="write the clean copy")
-    export.add_argument("file", help="UTF-8 text/Markdown file, or - for stdin")
+    export.add_argument("file", help="UTF-8 text/Markdown/.docx file, or - for stdin")
     export.add_argument("--template", choices=("report", "petition"),
                         default="report")
     export.add_argument("--format", choices=("md", "html"), default="md")
@@ -85,9 +86,13 @@ def main(argv: list[str] | None = None) -> int:
         return _deadline(args)
 
     try:
-        text = (sys.stdin.read() if args.file == "-"
-                else Path(args.file).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as exc:
+        if args.file == "-":
+            text = sys.stdin.read()
+        elif args.file.lower().endswith(".docx"):
+            text = read_docx(args.file)
+        else:
+            text = Path(args.file).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         print(f"campusdoc: cannot read {args.file}: {exc}", file=sys.stderr)
         return 1
 
