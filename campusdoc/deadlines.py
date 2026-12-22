@@ -131,3 +131,57 @@ def remove_deadline(entry_id: str, path: Path | None = None) -> dict:
         raise ValueError(f"Không tìm thấy hạn nộp mã {entry_id}.")
     _save(path, kept)
     return {"removed": entry_id}
+
+
+def _ics_escape(text: str) -> str:
+    return (text.replace("\\", "\\\\").replace(";", "\\;")
+            .replace(",", "\\,").replace("\r\n", "\\n").replace("\n", "\\n"))
+
+
+def _ics_fold(line: str) -> str:
+    """Fold a content line at 75 octets (RFC 5545), never splitting UTF-8."""
+    out, cur = [], ""
+    for ch in line:
+        if len((cur + ch).encode("utf-8")) > 75:
+            out.append(cur)
+            cur = " " + ch
+        else:
+            cur += ch
+    out.append(cur)
+    return "\r\n".join(out)
+
+
+def _ics_dt(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def to_ics(path: Path | None = None, now: datetime | None = None) -> str:
+    """iCalendar export of open deadlines, importable into phone/Google
+    Calendar. Done entries are skipped; each event ends at the due time
+    (starts 1h before) with reminders 24h and 2h ahead."""
+    now = now or datetime.now(timezone.utc)
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0",
+             "PRODID:-//CampusDoc AI//Deadline Tracker//VI",
+             "CALSCALE:GREGORIAN"]
+    for entry in list_deadlines(path, now=now):
+        if entry["done"]:
+            continue
+        due = parse_due(entry["due"])
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{entry['id']}@campusdoc",
+            f"DTSTAMP:{_ics_dt(now)}",
+            f"DTSTART:{_ics_dt(due - timedelta(hours=1))}",
+            f"DTEND:{_ics_dt(due)}",
+            f"SUMMARY:Hạn nộp: {_ics_escape(entry['title'])}",
+        ]
+        if entry.get("note"):
+            lines.append(f"DESCRIPTION:{_ics_escape(entry['note'])}")
+        for trigger in ("-PT24H", "-PT2H"):
+            lines += ["BEGIN:VALARM", "ACTION:DISPLAY",
+                      f"TRIGGER:{trigger}",
+                      f"DESCRIPTION:Hạn nộp: {_ics_escape(entry['title'])}",
+                      "END:VALARM"]
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"

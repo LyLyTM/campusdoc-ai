@@ -54,7 +54,9 @@ never claims to detect plagiarism.
   `python3 -m campusdoc deadline add "Môn" 2027-01-18T17:00`; status is
   derived live (overdue / due within 48h / upcoming / done) and entries
   live in a local JSON file (`~/.campusdoc/deadlines.json`) — no
-  account, nothing leaves the machine.
+  account, nothing leaves the machine. Export open deadlines as an
+  iCalendar file (`python3 -m campusdoc deadline export -o han-nop.ics`,
+  reminders 24h and 2h ahead) to import into a phone or Google Calendar.
 
 ## Run the tests
 

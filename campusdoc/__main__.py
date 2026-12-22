@@ -2,7 +2,7 @@
        python3 -m campusdoc export FILE [--format md|html] [-o OUT]
        python3 -m campusdoc summary FILE [--sentences N] [--json]
        python3 -m campusdoc deadline add "Môn" 2027-01-18T17:00 [--note ...]
-       python3 -m campusdoc deadline list|done ID|remove ID
+       python3 -m campusdoc deadline list|done ID|remove ID|export [-o FILE.ics]
 
 check exits 0 when there are no error-level findings, 2 otherwise, so
 the checker can gate a submission script. export writes the clean copy
@@ -46,6 +46,13 @@ def _deadline(args) -> int:
         elif args.action == "done":
             entry = deadlines.set_done(args.id)
             print(f"✅ Đã đánh dấu xong: {entry['title']}")
+        elif args.action == "export":
+            ics = deadlines.to_ics()
+            if args.output:
+                Path(args.output).write_text(ics, encoding="utf-8", newline="")
+                print(f"Đã xuất lịch hạn nộp: {args.output}")
+            else:
+                sys.stdout.write(ics)
         else:  # remove
             deadlines.remove_deadline(args.id)
             print(f"Đã xóa hạn nộp {args.id}.")
@@ -86,6 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     ddone.add_argument("id")
     dremove = dsub.add_parser("remove", help="remove a deadline")
     dremove.add_argument("id")
+    dexport = dsub.add_parser("export", help="export open deadlines as .ics calendar")
+    dexport.add_argument("-o", "--output", help="output .ics file (default stdout)")
     args = parser.parse_args(argv)
 
     if args.command == "deadline":

@@ -72,3 +72,37 @@ class DeadlineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IcsExportTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "deadlines.json"
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_ics_events_alarms_and_done_skipped(self):
+        dl.add_deadline("Báo cáo, môn A; phần 1",
+                        (NOW + timedelta(days=2)).isoformat(),
+                        note="nộp online\ntrước 17h", path=self.path)
+        done = dl.add_deadline("Đã xong", (NOW + timedelta(days=1)).isoformat(),
+                               path=self.path)
+        dl.set_done(done["id"], path=self.path)
+        ics = dl.to_ics(self.path, now=NOW)
+        self.assertIn("BEGIN:VCALENDAR", ics)
+        self.assertEqual(ics.count("BEGIN:VEVENT"), 1)
+        self.assertIn("SUMMARY:Hạn nộp: Báo cáo\\, môn A\\; phần 1", ics)
+        self.assertIn("DESCRIPTION:nộp online\\ntrước 17h", ics)
+        self.assertIn("DTEND:20261224T120000Z", ics)
+        self.assertIn("DTSTART:20261224T110000Z", ics)
+        self.assertIn("TRIGGER:-PT24H", ics)
+        self.assertIn("TRIGGER:-PT2H", ics)
+        self.assertNotIn("Đã xong", ics)
+        for line in ics.split("\r\n"):
+            self.assertLessEqual(len(line.encode("utf-8")), 75)
+
+    def test_ics_empty_is_valid_calendar(self):
+        ics = dl.to_ics(self.path, now=NOW)
+        self.assertIn("BEGIN:VCALENDAR", ics)
+        self.assertNotIn("VEVENT", ics)
