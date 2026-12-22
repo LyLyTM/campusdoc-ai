@@ -1,10 +1,13 @@
 """CLI: python3 -m campusdoc check FILE [--template report|petition] [--json]
        python3 -m campusdoc export FILE [--format md|html] [-o OUT]
+       python3 -m campusdoc deadline add "Môn" 2027-01-18T17:00 [--note ...]
+       python3 -m campusdoc deadline list|done ID|remove ID
 
 check exits 0 when there are no error-level findings, 2 otherwise, so
 the checker can gate a submission script. export writes the clean copy
 (renumbered Markdown or printable HTML) to stdout or -o. Reads stdin
-when FILE is '-'.
+when FILE is '-'. Deadlines live in a local JSON file
+(~/.campusdoc/deadlines.json, override with CAMPUSDOC_DEADLINES).
 """
 from __future__ import annotations
 
@@ -13,10 +16,40 @@ import json
 import sys
 from pathlib import Path
 
+from . import deadlines
 from .export import to_html, to_markdown
 from .rules import ReportConfig, analyze
 
 _ICON = {"error": "✗", "warn": "⚠", "info": "ℹ"}
+_STATUS = {"overdue": "🔴 quá hạn", "due-soon": "🟡 sắp tới (<48h)",
+           "upcoming": "🟢 còn hạn", "done": "✅ đã xong"}
+
+
+def _deadline(args) -> int:
+    try:
+        if args.action == "add":
+            entry = deadlines.add_deadline(args.title, args.due,
+                                           note=args.note or "")
+            print(f"Đã thêm [{entry['id']}] {entry['title']} — "
+                  f"hạn {entry['due']}")
+        elif args.action == "list":
+            items = deadlines.list_deadlines()
+            if not items:
+                print("Chưa có hạn nộp nào.")
+            for e in items:
+                note = f" ({e['note']})" if e["note"] else ""
+                print(f"[{e['id']}] {_STATUS[e['status']]}  {e['due']}  "
+                      f"{e['title']}{note}")
+        elif args.action == "done":
+            entry = deadlines.set_done(args.id)
+            print(f"✅ Đã đánh dấu xong: {entry['title']}")
+        else:  # remove
+            deadlines.remove_deadline(args.id)
+            print(f"Đã xóa hạn nộp {args.id}.")
+    except ValueError as exc:
+        print(f"campusdoc: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,7 +68,21 @@ def main(argv: list[str] | None = None) -> int:
                         default="report")
     export.add_argument("--format", choices=("md", "html"), default="md")
     export.add_argument("-o", "--output", help="output file (default stdout)")
+    deadline = sub.add_parser("deadline", help="local deadline tracker")
+    dsub = deadline.add_subparsers(dest="action", required=True)
+    dadd = dsub.add_parser("add", help="add a deadline")
+    dadd.add_argument("title", help="course/task name")
+    dadd.add_argument("due", help="ISO datetime, e.g. 2027-01-18T17:00")
+    dadd.add_argument("--note", help="optional note")
+    dsub.add_parser("list", help="list deadlines by due time")
+    ddone = dsub.add_parser("done", help="mark a deadline done")
+    ddone.add_argument("id")
+    dremove = dsub.add_parser("remove", help="remove a deadline")
+    dremove.add_argument("id")
     args = parser.parse_args(argv)
+
+    if args.command == "deadline":
+        return _deadline(args)
 
     try:
         text = (sys.stdin.read() if args.file == "-"

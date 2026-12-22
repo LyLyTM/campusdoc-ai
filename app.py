@@ -11,6 +11,7 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from campusdoc import deadlines
 from campusdoc.export import to_html, to_markdown
 from campusdoc.rules import ReportConfig, analyze
 
@@ -56,6 +57,16 @@ văn bản không rời khỏi thiết bị. Điểm sẵn sàng chỉ đo thể
 <button type="button" id="export-html">Tải bản in .html</button>
 <span id="meta"></span></div>
 <div id="result" aria-live="polite"></div>
+<h2 style="margin-top:36px">⏰ Hạn nộp của tôi</h2>
+<p class="sub">Lưu ngay trên máy này (JSON local), không tài khoản, không gửi đi đâu.
+🟡 sắp tới là dưới 48 giờ, 🔴 là đã quá hạn.</p>
+<div class="row">
+<input id="dl-title" placeholder="Tên môn / việc" style="flex:2;min-width:180px;padding:9px 14px;border-radius:999px;border:1px solid #8886;font:inherit;background:transparent;color:inherit">
+<input id="dl-due" type="datetime-local" style="padding:9px 14px;border-radius:999px;border:1px solid #8886;font:inherit;background:transparent;color:inherit">
+<input id="dl-note" placeholder="Ghi chú (không bắt buộc)" style="flex:1;min-width:140px;padding:9px 14px;border-radius:999px;border:1px solid #8886;font:inherit;background:transparent;color:inherit">
+<button type="button" id="dl-add" class="primary">Thêm hạn</button>
+</div>
+<div id="dl-list" aria-live="polite"></div>
 <footer>CampusDoc AI — Cosmo Hacks 2026, College/University division (Vietnam).
 Lõi kiểm tra theo luật, giải thích được từng phát hiện; không phát hiện đạo văn,
 không chấm điểm nội dung.</footer>
@@ -131,6 +142,44 @@ async function download(fmt){
 }
 $("export-md").onclick=()=>download("md");
 $("export-html").onclick=()=>download("html");
+const DL_ICON={"overdue":"🔴 quá hạn","due-soon":"🟡 sắp tới","upcoming":"🟢 còn hạn","done":"✅ đã xong"};
+async function dlCall(body){
+  const r=await fetch("/api/deadlines",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body)});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||r.status);
+  return d;
+}
+async function dlRender(){
+  const box=$("dl-list");
+  try{
+    const d=await dlCall({action:"list"});
+    box.replaceChildren();
+    if(!d.deadlines.length){box.append(el("p","","Chưa có hạn nộp nào."));return;}
+    for(const e of d.deadlines){
+      const row=el("div","finding "+(e.status==="overdue"?"error":e.status==="due-soon"?"warn":""));
+      const when=new Date(e.due).toLocaleString("vi-VN");
+      row.append(el("span","code",DL_ICON[e.status]+" · "+when+" · "));
+      row.append(document.createTextNode(e.title+(e.note?" ("+e.note+")":"")+"  "));
+      if(e.status!=="done"){
+        const b=el("button","","Xong");b.type="button";
+        b.onclick=async()=>{await dlCall({action:"done",id:e.id});dlRender();};
+        row.append(b);
+      }
+      const x=el("button","","Xóa");x.type="button";
+      x.onclick=async()=>{await dlCall({action:"remove",id:e.id});dlRender();};
+      row.append(x);
+      box.append(row);
+    }
+  }catch(err){box.replaceChildren(el("p","","Lỗi hạn nộp: "+err.message));}
+}
+$("dl-add").onclick=async()=>{
+  try{
+    await dlCall({action:"add",title:$("dl-title").value,due:$("dl-due").value,note:$("dl-note").value});
+    $("dl-title").value="";$("dl-note").value="";dlRender();
+  }catch(err){$("dl-list").replaceChildren(el("p","","Lỗi: "+err.message));}
+};
+dlRender();
 </script>
 </body>
 </html>
@@ -176,6 +225,36 @@ def handle_export(payload: bytes) -> tuple[int, bytes, str]:
         "text/markdown; charset=utf-8"
 
 
+def handle_deadlines(payload: bytes) -> tuple[int, dict]:
+    """Pure deadline handler: list/add/done/remove on the local JSON."""
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return 400, {"error": "JSON không hợp lệ."}
+    if not isinstance(data, dict):
+        return 400, {"error": "Dữ liệu không hợp lệ."}
+    action = data.get("action", "list")
+    try:
+        if action == "list":
+            return 200, {"deadlines": deadlines.list_deadlines()}
+        if action == "add":
+            if not isinstance(data.get("title"), str) \
+                    or not isinstance(data.get("due"), str):
+                return 400, {"error": "Thiếu tên môn/việc hoặc thời điểm hạn."}
+            note = data.get("note") if isinstance(data.get("note"), str) else ""
+            return 200, {"deadline": deadlines.add_deadline(
+                data["title"], data["due"], note=note)}
+        if action in ("done", "remove"):
+            if not isinstance(data.get("id"), str):
+                return 400, {"error": "Thiếu mã hạn nộp."}
+            if action == "done":
+                return 200, {"deadline": deadlines.set_done(data["id"])}
+            return 200, deadlines.remove_deadline(data["id"])
+    except ValueError as exc:
+        return 400, {"error": str(exc)}
+    return 400, {"error": "action phải là list/add/done/remove."}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CampusDoc/0.2"
 
@@ -201,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, b'{"error": "not found"}', "application/json")
 
     def do_POST(self) -> None:  # noqa: N802
-        if self.path not in ("/api/check", "/api/export"):
+        if self.path not in ("/api/check", "/api/export", "/api/deadlines"):
             self._send(404, b'{"error": "not found"}', "application/json")
             return
         try:
@@ -217,6 +296,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/export":
             status, body, content_type = handle_export(payload)
             self._send(status, body, content_type)
+            return
+        if self.path == "/api/deadlines":
+            status, result = handle_deadlines(payload)
+            self._send(status, json.dumps(result, ensure_ascii=False).encode("utf-8"),
+                       "application/json; charset=utf-8")
             return
         status, result = handle_check(payload)
         self._send(status, json.dumps(result, ensure_ascii=False).encode("utf-8"),

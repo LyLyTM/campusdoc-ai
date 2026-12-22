@@ -40,6 +40,11 @@ never claims to detect plagiarism.
 - Clean export: renumbered Markdown (1 → 3 → 3.5 comes out 1 → 2 → 2.1,
   wording preserved verbatim) and printable A4 HTML, from the web UI
   download buttons or `python3 -m campusdoc export FILE --format md|html`.
+- Deadline tracker: add course deadlines in the web UI or with
+  `python3 -m campusdoc deadline add "Môn" 2027-01-18T17:00`; status is
+  derived live (overdue / due within 48h / upcoming / done) and entries
+  live in a local JSON file (`~/.campusdoc/deadlines.json`) — no
+  account, nothing leaves the machine.
 
 ## Run the tests
 
@@ -51,7 +56,6 @@ Python 3.12 standard library only — nothing to install.
 
 ## Roadmap
 
-- Deadline tracker stored locally as JSON
 - Optional AI English-summary layer, clearly labelled AI-generated
 
 ## AI disclosure
