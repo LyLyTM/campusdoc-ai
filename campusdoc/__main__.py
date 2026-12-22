@@ -1,5 +1,6 @@
 """CLI: python3 -m campusdoc check FILE [--template report|petition] [--json]
        python3 -m campusdoc export FILE [--format md|html] [-o OUT]
+       python3 -m campusdoc summary FILE [--sentences N] [--json]
        python3 -m campusdoc deadline add "Môn" 2027-01-18T17:00 [--note ...]
        python3 -m campusdoc deadline list|done ID|remove ID
 
@@ -20,6 +21,7 @@ from . import deadlines
 from .docx import read_docx
 from .export import to_html, to_markdown
 from .rules import ReportConfig, analyze
+from .summary import summarize
 
 _ICON = {"error": "✗", "warn": "⚠", "info": "ℹ"}
 _STATUS = {"overdue": "🔴 quá hạn", "due-soon": "🟡 sắp tới (<48h)",
@@ -69,6 +71,10 @@ def main(argv: list[str] | None = None) -> int:
                         default="report")
     export.add_argument("--format", choices=("md", "html"), default="md")
     export.add_argument("-o", "--output", help="output file (default stdout)")
+    summary = sub.add_parser("summary", help="extractive summary + keywords (offline, verbatim sentences)")
+    summary.add_argument("file", help="UTF-8 text/Markdown/.docx file, or - for stdin")
+    summary.add_argument("--sentences", type=int, default=5)
+    summary.add_argument("--json", action="store_true", help="emit JSON")
     deadline = sub.add_parser("deadline", help="local deadline tracker")
     dsub = deadline.add_subparsers(dest="action", required=True)
     dadd = dsub.add_parser("add", help="add a deadline")
@@ -95,6 +101,23 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         print(f"campusdoc: cannot read {args.file}: {exc}", file=sys.stderr)
         return 1
+
+    if args.command == "summary":
+        try:
+            result = summarize(text, max_sentences=args.sentences)
+        except ValueError as exc:
+            print(f"campusdoc: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print("Tóm tắt trích xuất (câu nguyên văn, không phải AI viết lại):")
+            for sentence in result["sentences"]:
+                print(f"- {sentence}")
+            if result["keywords"]:
+                print("Từ khóa: " + ", ".join(
+                    f"{w} ({n})" for w, n in result["keywords"]))
+        return 0
 
     if args.command == "export":
         rendered = (to_html(text, template=args.template)

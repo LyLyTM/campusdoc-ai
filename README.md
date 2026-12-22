@@ -45,6 +45,11 @@ never claims to detect plagiarism.
   download buttons or `python3 -m campusdoc export FILE --format md|html`.
   The reference list is reordered to first-citation order and in-text
   citations are remapped to match (uncited entries keep their order last).
+- Extractive summary (`python3 -m campusdoc summary FILE
+  [--sentences N] [--json]`): verbatim key sentences in original order
+  plus folded keyword counts, scored by recurring content words with a
+  lead bias; reference-list entries are excluded. No AI model — nothing
+  is paraphrased, so the output is a safe abstract draft to edit.
 - Deadline tracker: add course deadlines in the web UI or with
   `python3 -m campusdoc deadline add "Môn" 2027-01-18T17:00`; status is
   derived live (overdue / due within 48h / upcoming / done) and entries
