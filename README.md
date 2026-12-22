@@ -66,6 +66,13 @@ python3 -m unittest discover -s tests -v
 
 Python 3.12 standard library only — nothing to install.
 
+## Demo
+
+`docs/demo.mp4` (2:15, English on-screen text) walks through the
+problem, a real checker run and the export/summary/deadline features;
+`docs/demo-script.md` holds the narration. Regenerate with
+`python3 tools/make_demo.py`.
+
 ## Roadmap
 
 - Optional AI English-summary layer, clearly labelled AI-generated
