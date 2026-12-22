@@ -6,7 +6,10 @@ renumbered sequentially per level (1, 1.1, 1.2, 2, ...), so a report
 whose sections jump 1 -> 3 -> 3.5 comes out 1 -> 2 -> 2.1. Unnumbered
 headings (Kết luận, Tài liệu tham khảo, ...) keep their text. Nothing
 is rewritten: paragraph wording is preserved verbatim, only heading
-numbers and whitespace are normalised. Petitions are exported in
+numbers and whitespace are normalised. The reference list is reordered
+to first-citation order (the usual Vietnamese report convention) and
+in-text citations are remapped to match; uncited entries keep their
+relative order after the cited ones. Petitions are exported in
 original order without renumbering, since their blocks (national
 header, kính gửi, signature) are positional, not numbered sections.
 """
@@ -15,9 +18,11 @@ from __future__ import annotations
 import html
 import re
 
-from .parser import Heading, Paragraph, parse
+from .parser import Heading, Paragraph, fold, parse
 
 _NUMBER_PREFIX = re.compile(r"^\d+(?:\.\d+)*[.)]?\s+")
+_REF_ENTRY = re.compile(r"^(?:\[(\d+)\]|(\d+)[.)])\s+(.+)$", re.DOTALL)
+_CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 
 
 def _blocks(text: str) -> tuple[str | None, list[Heading | Paragraph]]:
@@ -29,7 +34,68 @@ def _blocks(text: str) -> tuple[str | None, list[Heading | Paragraph]]:
     if items and isinstance(items[0], Paragraph):
         title = items[0].text
         items = items[1:]
-    return title, items
+    return title, _reorder_references(items)
+
+
+def _reorder_references(
+        items: list[Heading | Paragraph]) -> list[Heading | Paragraph]:
+    """Sort the reference list by first citation; remap citations.
+
+    Only a clean, consecutive entry list right after the reference
+    heading is touched. Duplicate entry numbers make the mapping
+    ambiguous, so the document is then exported unchanged. Citations
+    with no matching entry are left as written (rule R05 flags them).
+    """
+    ref_idx = next(
+        (i for i, b in enumerate(items)
+         if isinstance(b, Heading) and "tham khao" in fold(b.text)), None)
+    if ref_idx is None:
+        return items
+    entries: list[tuple[int, str, int]] = []  # (old number, rest, line)
+    end = ref_idx + 1
+    while end < len(items):
+        m = _REF_ENTRY.match(items[end].text.strip())
+        if not m:
+            break
+        entries.append((int(m.group(1) or m.group(2)), m.group(3).strip(),
+                        items[end].line))
+        end += 1
+    if len(entries) < 2 or len({n for n, _, _ in entries}) != len(entries):
+        return items
+
+    known = {n for n, _, _ in entries}
+    order: list[int] = []
+    for block in items[:ref_idx]:
+        for group in _CITATION.findall(block.text):
+            for part in group.split(","):
+                n = int(part)
+                if n in known and n not in order:
+                    order.append(n)
+    order += [n for n, _, _ in entries if n not in order]
+    remap = {old: new for new, old in enumerate(order, start=1)}
+    if all(remap[n] == n for n in order) and \
+            [n for n, _, _ in entries] == order:
+        return items
+
+    def remap_text(text: str) -> str:
+        def sub(m: re.Match) -> str:
+            nums = [int(p) for p in m.group(1).split(",")]
+            if any(n not in remap for n in nums):
+                return m.group(0)
+            return "[" + ", ".join(str(remap[n]) for n in nums) + "]"
+        return _CITATION.sub(sub, text)
+
+    body: list[Heading | Paragraph] = []
+    for block in items[:ref_idx]:
+        text = remap_text(block.text)
+        body.append(Heading(text=text, line=block.line,
+                            number=block.number)
+                    if isinstance(block, Heading)
+                    else Paragraph(text=text, line=block.line))
+    by_old = {n: (rest, line) for n, rest, line in entries}
+    refs = [Paragraph(text=f"[{remap[old]}] {by_old[old][0]}",
+                      line=by_old[old][1]) for old in order]
+    return [*body, items[ref_idx], *refs, *items[end:]]
 
 
 def _renumbered(items: list[Heading | Paragraph]) -> list[tuple[int, str] | Paragraph]:

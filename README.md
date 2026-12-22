@@ -40,6 +40,8 @@ never claims to detect plagiarism.
 - Clean export: renumbered Markdown (1 → 3 → 3.5 comes out 1 → 2 → 2.1,
   wording preserved verbatim) and printable A4 HTML, from the web UI
   download buttons or `python3 -m campusdoc export FILE --format md|html`.
+  The reference list is reordered to first-citation order and in-text
+  citations are remapped to match (uncited entries keep their order last).
 - Deadline tracker: add course deadlines in the web UI or with
   `python3 -m campusdoc deadline add "Môn" 2027-01-18T17:00`; status is
   derived live (overdue / due within 48h / upcoming / done) and entries
