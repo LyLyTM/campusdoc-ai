@@ -37,6 +37,9 @@ never claims to detect plagiarism.
   Analysis happens in memory; nothing is stored or sent anywhere.
 - CLI (`python3 -m campusdoc check FILE [--template petition] [--json]`,
   exit 2 when error-level findings exist, so it can gate a script).
+- Clean export: renumbered Markdown (1 → 3 → 3.5 comes out 1 → 2 → 2.1,
+  wording preserved verbatim) and printable A4 HTML, from the web UI
+  download buttons or `python3 -m campusdoc export FILE --format md|html`.
 
 ## Run the tests
 
@@ -48,7 +51,6 @@ Python 3.12 standard library only — nothing to install.
 
 ## Roadmap
 
-- Clean export (renumbered Markdown / printable HTML)
 - Deadline tracker stored locally as JSON
 - Optional AI English-summary layer, clearly labelled AI-generated
 

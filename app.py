@@ -11,6 +11,7 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from campusdoc.export import to_html, to_markdown
 from campusdoc.rules import ReportConfig, analyze
 
 MAX_BODY = 512 * 1024  # 512 KB of text is far beyond a student report
@@ -51,6 +52,8 @@ văn bản không rời khỏi thiết bị. Điểm sẵn sàng chỉ đo thể
 </div>
 <textarea id="text" placeholder="Dán nội dung văn bản vào đây…"></textarea>
 <div class="row"><button class="primary" id="check" type="button">Kiểm tra thể thức</button>
+<button type="button" id="export-md">Tải bản sạch .md</button>
+<button type="button" id="export-html">Tải bản in .html</button>
 <span id="meta"></span></div>
 <div id="result" aria-live="polite"></div>
 <footer>CampusDoc AI — Cosmo Hacks 2026, College/University division (Vietnam).
@@ -118,6 +121,16 @@ $("check").onclick=async()=>{
     }
   }catch(err){box.replaceChildren(el("p","","Lỗi: "+err.message));}
 };
+async function download(fmt){
+  const r=await fetch("/api/export",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({text:$("text").value,template:$("template").value,format:fmt})});
+  if(!r.ok){$("meta").textContent="Lỗi xuất file: "+r.status;return;}
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(await r.blob());
+  a.download="campusdoc-ban-sach."+fmt;a.click();URL.revokeObjectURL(a.href);
+}
+$("export-md").onclick=()=>download("md");
+$("export-html").onclick=()=>download("html");
 </script>
 </body>
 </html>
@@ -141,6 +154,26 @@ def handle_check(payload: bytes) -> tuple[int, dict]:
         if isinstance(value, int) and 0 < value <= 100_000:
             setattr(cfg, key, value)
     return 200, analyze(data["text"], template=template, cfg=cfg)
+
+
+def handle_export(payload: bytes) -> tuple[int, bytes, str]:
+    """Pure export handler: (status, body, content_type)."""
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return 400, b'{"error": "JSON khong hop le."}', "application/json"
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        return 400, b'{"error": "Thieu truong text."}', "application/json"
+    template = data.get("template", "report")
+    fmt = data.get("format", "md")
+    if template not in ("report", "petition") or fmt not in ("md", "html"):
+        return 400, b'{"error": "template/format khong hop le."}', \
+            "application/json"
+    if fmt == "html":
+        return 200, to_html(data["text"], template=template).encode("utf-8"), \
+            "text/html; charset=utf-8"
+    return 200, to_markdown(data["text"], template=template).encode("utf-8"), \
+        "text/markdown; charset=utf-8"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -168,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, b'{"error": "not found"}', "application/json")
 
     def do_POST(self) -> None:  # noqa: N802
-        if self.path != "/api/check":
+        if self.path not in ("/api/check", "/api/export"):
             self._send(404, b'{"error": "not found"}', "application/json")
             return
         try:
@@ -180,7 +213,12 @@ class Handler(BaseHTTPRequestHandler):
                 {"error": "Văn bản quá dài (tối đa 512 KB)."},
                 ensure_ascii=False).encode("utf-8"), "application/json")
             return
-        status, result = handle_check(self.rfile.read(length))
+        payload = self.rfile.read(length)
+        if self.path == "/api/export":
+            status, body, content_type = handle_export(payload)
+            self._send(status, body, content_type)
+            return
+        status, result = handle_check(payload)
         self._send(status, json.dumps(result, ensure_ascii=False).encode("utf-8"),
                    "application/json; charset=utf-8")
 
