@@ -233,8 +233,37 @@ def readiness_score(findings: list[Finding]) -> int:
     return max(0, 100 - 15 * errors - 5 * warnings)
 
 
-def analyze(text: str, template: str = "report",
+def detect_template(text: str) -> str:
+    """Guess report vs petition from strong positional markers.
+
+    A petition is recognised only by its national header, or by a
+    petition title (ĐƠN ...) near the top together with "Kính gửi" —
+    a report that merely mentions petitions stays a report. Explicit
+    --template always overrides this guess.
+    """
+    doc = parse(text)
+    folded = fold(doc.raw)
+    has_header = "cong hoa xa hoi chu nghia viet nam" in folded
+    # Petition titles are short all-caps lines (ĐƠN XIN NGHỈ HỌC); a
+    # sentence merely starting with "Đơn ..." is body text, not a title.
+    def _is_title(line: str) -> bool:
+        stripped = line.strip().lstrip("#").strip()
+        folded_line = fold(stripped)
+        letters = [c for c in stripped if c.isalpha()]
+        return (folded_line.startswith("don ") or folded_line == "don") \
+            and len(stripped) <= 60 and bool(letters) \
+            and sum(c.isupper() for c in letters) >= 0.8 * len(letters)
+
+    has_title = any(_is_title(line) for line in doc.lines[:15])
+    if has_header or (has_title and "kinh gui" in folded):
+        return "petition"
+    return "report"
+
+
+def analyze(text: str, template: str = "auto",
             cfg: ReportConfig | None = None) -> dict:
+    if template == "auto":
+        template = detect_template(text)
     doc = parse(text)
     if template == "petition":
         findings = check_petition(doc)

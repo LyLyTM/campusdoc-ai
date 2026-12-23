@@ -67,15 +67,15 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="check a document's format")
     check.add_argument("file", help="UTF-8 text/Markdown/.docx file, or - for stdin")
-    check.add_argument("--template", choices=("report", "petition"),
-                       default="report")
+    check.add_argument("--template", choices=("auto", "report", "petition"),
+                       default="auto")
     check.add_argument("--min-words", type=int, default=800)
     check.add_argument("--max-words", type=int, default=5000)
     check.add_argument("--json", action="store_true", help="emit JSON")
     export = sub.add_parser("export", help="write the clean copy")
     export.add_argument("file", help="UTF-8 text/Markdown/.docx file, or - for stdin")
-    export.add_argument("--template", choices=("report", "petition"),
-                        default="report")
+    export.add_argument("--template", choices=("auto", "report", "petition"),
+                        default="auto")
     export.add_argument("--format", choices=("md", "html"), default="md")
     export.add_argument("-o", "--output", help="output file (default stdout)")
     summary = sub.add_parser("summary", help="extractive summary + keywords (offline, verbatim sentences)")

@@ -19,6 +19,7 @@ import html
 import re
 
 from .parser import Heading, Paragraph, fold, parse
+from .rules import detect_template
 
 _NUMBER_PREFIX = re.compile(r"^\d+(?:\.\d+)*[.)]?\s+")
 _REF_ENTRY = re.compile(r"^(?:\[(\d+)\]|(\d+)[.)])\s+(.+)$", re.DOTALL)
@@ -122,7 +123,9 @@ def _renumbered(items: list[Heading | Paragraph]) -> list[tuple[int, str] | Para
     return out
 
 
-def to_markdown(text: str, template: str = "report") -> str:
+def to_markdown(text: str, template: str = "auto") -> str:
+    if template == "auto":
+        template = detect_template(text)
     if template == "petition":
         doc = parse(text)
         items = sorted([*doc.headings, *doc.paragraphs], key=lambda b: b.line)
@@ -155,8 +158,10 @@ _PRINT_CSS = (
 )
 
 
-def to_html(text: str, template: str = "report") -> str:
+def to_html(text: str, template: str = "auto") -> str:
     """Standalone printable HTML; all document text is escaped."""
+    if template == "auto":
+        template = detect_template(text)
     if template == "petition":
         doc = parse(text)
         items = sorted([*doc.headings, *doc.paragraphs], key=lambda b: b.line)

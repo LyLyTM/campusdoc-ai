@@ -45,6 +45,7 @@ văn bản không rời khỏi thiết bị. Điểm sẵn sàng chỉ đo thể
 <div class="row">
 <label>Loại văn bản
 <select id="template">
+<option value="auto">Tự nhận diện</option>
 <option value="report">Báo cáo / tiểu luận</option>
 <option value="petition">Đơn / kiến nghị</option>
 </select></label>
@@ -194,9 +195,9 @@ def handle_check(payload: bytes) -> tuple[int, dict]:
         return 400, {"error": "JSON không hợp lệ."}
     if not isinstance(data, dict) or not isinstance(data.get("text"), str):
         return 400, {"error": "Thiếu trường text (chuỗi)."}
-    template = data.get("template", "report")
-    if template not in ("report", "petition"):
-        return 400, {"error": "template phải là 'report' hoặc 'petition'."}
+    template = data.get("template", "auto")
+    if template not in ("auto", "report", "petition"):
+        return 400, {"error": "template phải là 'auto', 'report' hoặc 'petition'."}
     cfg = ReportConfig()
     for key in ("min_words", "max_words"):
         value = data.get(key)
@@ -213,9 +214,9 @@ def handle_export(payload: bytes) -> tuple[int, bytes, str]:
         return 400, b'{"error": "JSON khong hop le."}', "application/json"
     if not isinstance(data, dict) or not isinstance(data.get("text"), str):
         return 400, b'{"error": "Thieu truong text."}', "application/json"
-    template = data.get("template", "report")
+    template = data.get("template", "auto")
     fmt = data.get("format", "md")
-    if template not in ("report", "petition") or fmt not in ("md", "html"):
+    if template not in ("auto", "report", "petition") or fmt not in ("md", "html"):
         return 400, b'{"error": "template/format khong hop le."}', \
             "application/json"
     if fmt == "html":

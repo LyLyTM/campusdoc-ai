@@ -26,7 +26,7 @@ never claims to detect plagiarism.
 ```bash
 python3 -m campusdoc check samples/bao-cao-mau.md
 # Điểm sẵn sàng thể thức: 90/100 — warnings only (short sample)
-python3 -m campusdoc check samples/don-mau.txt --template petition
+python3 -m campusdoc check samples/don-mau.txt  # template auto-detected
 # Điểm sẵn sàng thể thức: 100/100 — no findings
 python3 app.py   # web UI at http://127.0.0.1:8765
 ```
