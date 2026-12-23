@@ -81,7 +81,13 @@ Python 3.12 standard library only — nothing to install.
 `docs/demo.mp4` (2:15, English on-screen text) walks through the
 problem, a real checker run and the export/summary/deadline features;
 `docs/demo-script.md` holds the narration. Regenerate with
-`python3 tools/make_demo.py`.
+`python3 tools/make_demo.py`. Gallery images (real runs on `samples/`,
+regenerate with `python3 tools/make_gallery.py`):
+
+![Report check](docs/gallery/01-report-check.png)
+![Petition check](docs/gallery/02-petition-check.png)
+![Extractive summary](docs/gallery/03-summary.png)
+![Offline features](docs/gallery/04-offline-features.png)
 
 ## Roadmap
 
