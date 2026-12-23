@@ -21,6 +21,16 @@ the student's machine. An optional AI summary layer is planned as a
 clearly-labelled add-on; the core never grades academic content and
 never claims to detect plagiarism.
 
+## Quickstart (60 seconds, nothing to install)
+
+```bash
+python3 -m campusdoc check samples/bao-cao-mau.md
+# Điểm sẵn sàng thể thức: 90/100 — warnings only (short sample)
+python3 -m campusdoc check samples/don-mau.txt --template petition
+# Điểm sẵn sàng thể thức: 100/100 — no findings
+python3 app.py   # web UI at http://127.0.0.1:8765
+```
+
 ## What works now
 
 - Parser: paragraphs, numbered/chapter/keyword headings, sections
